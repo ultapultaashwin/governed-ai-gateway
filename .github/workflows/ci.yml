@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    name: Render and validate the gateway config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render flexible config and check syntax (no license needed)
+        run: make render
+      - name: Validate against the public KrakenD 3.0 schema
+        run: scripts/lint.sh .rendered/krakend.rendered.json
+      - name: Every Python file compiles
+        run: python3 -m py_compile services/*/*.py scripts/*.py tests/*.py
+
+  secrets:
+    name: No license, key or token in the repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Repository guard
+        run: scripts/guard.sh
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
