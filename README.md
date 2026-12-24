@@ -1,5 +1,7 @@
 # Governed AI gateway
 
+[![ci](https://github.com/ultapultaashwin/governed-ai-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/ultapultaashwin/governed-ai-gateway/actions/workflows/ci.yml)
+
 A wallet support assistant and the tools its AI agents use, behind one gateway that decides
 **who may ask, what may be asked, what the model may see, which model answers, and what it may cost.**
 
