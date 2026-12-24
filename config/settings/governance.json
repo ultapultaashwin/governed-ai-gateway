@@ -1,0 +1,17 @@
+{
+  "token_budget_per_hour": {
+    "premium": 4000,
+    "standard": 600
+  },
+  "user_requests_per_minute": 20,
+  "cache_ttl": "600s",
+  "prompt": {
+    "max_contents": 600,
+    "max_instructions": 300,
+    "max_payload_bytes": 4096
+  },
+  "classifier": {
+    "url": "http://classifier:8000/classify",
+    "threshold": 0.6
+  }
+}

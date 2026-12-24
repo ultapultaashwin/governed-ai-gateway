@@ -1,0 +1,2 @@
+{{- /* Response side: whatever the back office returns, no full card number leaves the gateway. */ -}}
+{{ regexReplaceAll `\b(\d{4}[ -]?){3}(\d{4})\b` (.resp_body | toJson) "XXXX-XXXX-XXXX-${2}" }}

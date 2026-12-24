@@ -1,0 +1,12 @@
+{
+  "premium": {
+    "endpoint": "http://vendor:8000/v1/responses",
+    "model": "qwen2.5:1.5b",
+    "note": "paid vendor stand-in; holds the only vendor key"
+  },
+  "standard": {
+    "endpoint": "http://ollama:11434/v1/responses",
+    "model": "qwen2.5:0.5b",
+    "note": "self-hosted small model; no key, no data leaves the network"
+  }
+}

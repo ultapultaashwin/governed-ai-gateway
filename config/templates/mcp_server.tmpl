@@ -1,0 +1,51 @@
+{{- /* One MCP server per tenant. KrakenD 3.0 tool workflows see only the tool arguments, not the
+     caller's headers or claims, so the tenant is fixed in each server's backend paths and the
+     entrypoint only admits tokens of that tenant (see docs/adr/0004). Input: tenant name. */ -}}
+{
+  "name": "wallet-tools-{{ . }}",
+  "title": "Falcon Wallet support tools ({{ . }})",
+  "version": "1.0.0",
+  "instructions": "Tools for wallet support staff of {{ . }}. Card numbers are always masked. Freezing a wallet is for supervisors only.",
+  "json_response": true,
+  "tool_audience_source": {"header_name": "X-Role", "on_absent_value": "deny"},
+  "tools": [
+    {
+      "name": "wallet-balance",
+      "title": "Wallet balance",
+      "description": "Balance, currency and frozen flag of one wallet",
+      "audiences": ["support_agent", "support_supervisor", "auditor"],
+      "input_schema": {"type": "object", "properties": {"wallet_id": {"type": "string", "pattern": "^W-[0-9]{4}$"}}, "required": ["wallet_id"]},
+      "workflow": {
+        "endpoint": "/__mcp/{{ . }}/wallet-balance/{wallet_id}",
+        "backend": [{"host": ["http://wallet-api:8000"], "url_pattern": "/t/{{ . }}/wallets/{wallet_id}",
+          "extra_config": {"backend/http": {"return_error_code": true},
+            "modifier/response-body-generator": {"path": "/etc/krakend/config/runtime/mask_response.tmpl", "content_type": "application/json"}}}]
+      }
+    },
+    {
+      "name": "recent-transactions",
+      "title": "Recent transactions",
+      "description": "Latest transactions of one wallet, card numbers masked",
+      "audiences": ["support_agent", "support_supervisor", "auditor"],
+      "input_schema": {"type": "object", "properties": {"wallet_id": {"type": "string", "pattern": "^W-[0-9]{4}$"}}, "required": ["wallet_id"]},
+      "workflow": {
+        "endpoint": "/__mcp/{{ . }}/recent-transactions/{wallet_id}",
+        "backend": [{"host": ["http://wallet-api:8000"], "url_pattern": "/t/{{ . }}/wallets/{wallet_id}/transactions",
+          "extra_config": {"backend/http": {"return_error_code": true},
+            "modifier/response-body-generator": {"path": "/etc/krakend/config/runtime/mask_response.tmpl", "content_type": "application/json"}}}]
+      }
+    },
+    {
+      "name": "freeze-wallet",
+      "title": "Freeze wallet",
+      "description": "Freezes a wallet after suspected fraud. Supervisors only.",
+      "audiences": ["support_supervisor"],
+      "input_schema": {"type": "object", "properties": {"wallet_id": {"type": "string", "pattern": "^W-[0-9]{4}$"}}, "required": ["wallet_id"]},
+      "workflow": {
+        "endpoint": "/__mcp/{{ . }}/freeze-wallet/{wallet_id}",
+        "backend": [{"host": ["http://wallet-api:8000"], "url_pattern": "/t/{{ . }}/wallets/{wallet_id}/freeze", "method": "POST",
+          "extra_config": {"backend/http": {"return_error_code": true}}}]
+      }
+    }
+  ]
+}

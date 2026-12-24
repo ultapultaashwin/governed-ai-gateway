@@ -1,0 +1,14 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/flexible_config.json",
+  "settings": {
+    "paths": [
+      "config/settings"
+    ]
+  },
+  "templates": {
+    "paths": [
+      "config/templates"
+    ]
+  },
+  "out": "/tmp/krakend.rendered.json"
+}

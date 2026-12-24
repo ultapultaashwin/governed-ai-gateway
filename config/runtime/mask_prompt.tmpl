@@ -1,0 +1,9 @@
+{{- /* Runs inside KrakenD before the prompt leaves for any model.
+     Card numbers (PAN) keep only the last four digits; Emirates ID numbers are fully masked. */ -}}
+{{- $c := .req_body.contents -}}
+{{- $c = regexReplaceAll `\b(\d{4}[ -]?){3}(\d{4})\b` $c "[card ending ${2}]" -}}
+{{- $c = regexReplaceAll `\b784[ -]?\d{4}[ -]?\d{7}[ -]?\d\b` $c "[Emirates ID]" -}}
+{
+  "instructions": {{ .req_body.instructions | default "You are a careful support assistant for a digital wallet. Answer in at most three short sentences. Never ask for a full card number, CVV, PIN or one-time password." | toJson }},
+  "contents": {{ $c | toJson }}
+}

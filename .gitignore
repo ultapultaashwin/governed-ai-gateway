@@ -1,0 +1,15 @@
+# The KrakenD Enterprise license never enters this repository.
+# Point KRAKEND_LICENSE_FILE at your own copy (see SECURITY.md).
+LICENSE
+!LICENSE.md
+*.license
+secrets/
+
+# Generated locally by scripts/setup.sh
+models/
+tokens/
+services/idp/public/
+.env
+.rendered/
+results/raw/
+__pycache__/

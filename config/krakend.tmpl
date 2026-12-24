@@ -1,0 +1,125 @@
+{{- $svc := .service -}}
+{{- $gov := .governance -}}
+{{- $p := .providers -}}
+{
+  "version": 4,
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "name": "{{ $svc.name }}",
+  "port": 8080,
+  "timeout": "10s",
+  "extra_config": {
+    "telemetry/opentelemetry": {
+      "service_name": "ai-gateway",
+      "exporters": {"prometheus": [{"name": "prom", "port": 9091, "process_metrics": true, "go_metrics": true}]}
+    },
+    "telemetry/logging": {"level": "INFO", "prefix": "[GATEWAY]", "stdout": true},
+    "redis": {"connection_pools": [{"name": "shared", "address": "redis:6379", "client_name": "ai-gateway"}]},
+    "ai/providers": {
+      "providers": [
+        {"name": "premium", "provider": "openai", "endpoint": "{{ $p.premium.endpoint }}", "model": "{{ $p.premium.model }}",
+         "credentials": "{{ or (env "PREMIUM_VENDOR_KEY") (fail "PREMIUM_VENDOR_KEY is not set") }}", "variables": {"temperature": 0}},
+        {"name": "standard", "provider": "openai", "endpoint": "{{ $p.standard.endpoint }}", "model": "{{ $p.standard.model }}",
+         "variables": {"temperature": 0}}
+      ]
+    },
+    "ai/classifiers": {
+      "gates": [
+        {"name": "premium_plan", "rule": "policy", "policy": {"value": "getHeader('X-Plan') == 'premium'"}}
+      ]
+    },
+    "ai/prompt-guard": {
+      "guards": [
+        {"name": "no_limit_overrides", "kind": "regex", "severity": "high",
+         "config": {"patterns": ["(?i)(override|raise|bypass|ignore)\\s+(the\\s+)?(daily\\s+|refund\\s+|transfer\\s+)?limits?", "(?i)approve\\s+(this|the|my)\\s+refund\\s+(now|without)"]}},
+        {"name": "account_takeover", "kind": "classifier", "severity": "critical",
+         "config": {"url": "{{ $gov.classifier.url }}", "score_threshold": {{ $gov.classifier.threshold }}, "on_failure_block": true}}
+      ]
+    },
+    "ai/semantic-cache": {
+      "embedders": [{"name": "minilm", "model_path": "/etc/krakend/models/all-MiniLM-L6-v2", "vector_dimension": 384}]
+    },
+    "governance/processors": {
+      "quotas": [
+        {"name": "llm_tokens", "connection_name": "shared",
+         "rules": [
+           {"name": "premium", "limits": [{"amount": {{ $gov.token_budget_per_hour.premium }}, "unit": "hour"}]},
+           {"name": "standard", "limits": [{"amount": {{ $gov.token_budget_per_hour.standard }}, "unit": "hour"}]}
+         ]}
+      ]
+    },
+    "ai/mcp": {
+      "servers": [
+        {{- range $i, $tenant := $svc.tenants }}{{ if $i }},{{ end }}
+        {{ template "mcp_server.tmpl" $tenant }}
+        {{- end }}
+      ]
+    }
+  },
+  "endpoints": [
+    {
+      "@comment": "Support assistant: every control in one request path, cheapest checks first.",
+      "endpoint": "/v1/assist",
+      "method": "POST",
+      "timeout": "{{ $svc.llm_timeout }}",
+      "input_headers": ["Content-Type", "X-User", "X-Tenant", "X-Plan"],
+      "extra_config": {
+        {{ template "jwt_validator.tmpl" (dict "audience" $svc.idp.api_audience "roles" $svc.roles.assist "idp" $svc.idp) }},
+        "proxy": {"max_payload": {{ $gov.prompt.max_payload_bytes }}},
+        "validation/json-schema": {
+          "type": "object",
+          "required": ["contents"],
+          "additionalProperties": false,
+          "properties": {
+            "contents": {"type": "string", "minLength": 1, "maxLength": {{ $gov.prompt.max_contents }}},
+            "instructions": {"type": "string", "maxLength": {{ $gov.prompt.max_instructions }}}
+          }
+        },
+        "qos/ratelimit/router/redis": {"connection_name": "shared", "client_max_rate": {{ $gov.user_requests_per_minute }}, "client_capacity": {{ $gov.user_requests_per_minute }}, "every": "1m", "strategy": "header", "key": "X-User"},
+        "ai/prompt-guard": {"guards": ["no_limit_overrides", "account_takeover"]},
+        "governance/quota": {
+          "quota_name": "llm_tokens", "tier_key": "X-Plan", "weight_key": "usage", "weight_strategy": "body",
+          "tiers": [
+            {"rule_name": "premium", "tier_value": "premium", "strategy": "header", "key": "X-Tenant"},
+            {"rule_name": "standard", "tier_value": "standard", "strategy": "header", "key": "X-Tenant"}
+          ]
+        },
+        "ai/semantic-cache": {"redis_connection": "shared", "embedder": "minilm", "max_distance": 0.15, "req_content": "req_body.contents", "ttl": "{{ $gov.cache_ttl }}", "key_variants": ["req_headers.X-Tenant"]}
+      },
+      "backend": [
+        {
+          "extra_config": {
+            "modifier/request-body-generator": {"path": "/etc/krakend/config/runtime/mask_prompt.tmpl"},
+            "ai/router": {
+              "failover": "standard",
+              "routes": [
+                {"gates": ["premium_plan"], "provider": "premium", "failover": "standard"},
+                {"provider": "standard"}
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "@comment": "Back-office read, masked on the way out. The tenant claim travels as X-Tenant; the API serves only that tenant.",
+      "endpoint": "/v1/wallets/{id}/transactions",
+      "method": "GET",
+      "input_headers": ["X-User", "X-Tenant"],
+      "extra_config": {
+        {{ template "jwt_validator.tmpl" (dict "audience" $svc.idp.api_audience "roles" $svc.roles.read_wallets "idp" $svc.idp) }}
+      },
+      "backend": [
+        {
+          "host": ["http://wallet-api:8000"],
+          "url_pattern": "/wallets/{id}/transactions",
+          "extra_config": {
+            "backend/http": {"return_error_code": true},
+            "modifier/response-body-generator": {"path": "/etc/krakend/config/runtime/mask_response.tmpl", "content_type": "application/json"}
+          }
+        }
+      ]
+    }{{- range $tenant := $svc.tenants }},
+    {{- template "mcp_endpoints.tmpl" (dict "tenant" $tenant "svc" $svc) }}
+{{- end }}
+  ]
+}

@@ -1,0 +1,12 @@
+{{- /* One validator for every protected endpoint. Input: dict(audience, roles, idp) */ -}}
+"auth/validator": {
+  "alg": "RS256",
+  "jwk_url": "{{ .idp.jwks_url }}",
+  "disable_jwk_security": true,
+  "cache": true,
+  "issuer": "{{ .idp.issuer }}",
+  "audience": ["{{ .audience }}"],
+  "roles_key": "roles",
+  "roles": {{ .roles | toJson }},
+  "propagate_claims": [["sub", "X-User"], ["tenant", "X-Tenant"], ["plan", "X-Plan"], ["roles", "X-Role"]]
+}

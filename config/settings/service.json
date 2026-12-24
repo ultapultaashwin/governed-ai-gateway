@@ -1,0 +1,25 @@
+{
+  "name": "Falcon Wallet AI gateway",
+  "llm_timeout": "60s",
+  "idp": {
+    "jwks_url": "http://idp:8000/.well-known/jwks.json",
+    "issuer": "http://idp:8000",
+    "api_audience": "https://gateway.falcon-wallet.example/api",
+    "mcp_audience": "https://gateway.falcon-wallet.example/mcp"
+  },
+  "roles": {
+    "assist": [
+      "support_agent",
+      "support_supervisor"
+    ],
+    "read_wallets": [
+      "support_agent",
+      "support_supervisor",
+      "auditor"
+    ]
+  },
+  "tenants": [
+    "falcon-retail",
+    "falcon-merchants"
+  ]
+}

@@ -1,0 +1,16 @@
+{{- /* Input: dict(tenant, svc). Two endpoints per tenant: POST for JSON-RPC, DELETE to end a session. */ -}}
+{{- $validator := dict "audience" .svc.idp.mcp_audience "roles" .svc.roles.read_wallets "idp" .svc.idp -}}
+{{- range $method := list "POST" "DELETE" }}
+    {
+      "endpoint": "/mcp/{{ $.tenant }}",
+      "method": "{{ $method }}",
+      "timeout": "15s",
+      "input_headers": ["Content-Type", "Accept", "Mcp-Session-Id", "Mcp-Protocol-Version", "X-Role"],
+      "extra_config": {
+        {{ template "jwt_validator.tmpl" $validator }},
+        "security/policies": {"jwt": {"policies": ["JWT.tenant == '{{ $.tenant }}'"]}},
+        "ai/mcp": {"server_name": "wallet-tools-{{ $.tenant }}"}
+      },
+      "backend": [{"url_pattern": "/__unused"}]
+    }{{ if eq $method "POST" }},{{ end }}
+{{- end }}
